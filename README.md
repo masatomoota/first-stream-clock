@@ -12,7 +12,7 @@ OBSでの配信時オーバーレイ向け**デジタルクロック**
 外部時刻ソースにスレーブ可能です。（NTP / PTP / MTC / LTC）
 LTC/MTCにロック可能なので、単純なタイムコードリーダーとしても使用できます。
 
-**Windows / macOS** 両対応
+**Windows / macOS / Linux** 対応（Linux は Kubuntu で導入スクリプトを提供）
 
 MIT ライセンスのフリー／オープンソースです。
 
@@ -39,6 +39,28 @@ brew install stream-clock
 ```
 
 `stream-clock` で起動します。LTC（音声入力）を使う場合はターミナルにマイク権限を付与してください。
+
+### Kubuntu / Ubuntu 系 Linux（フル版をソースからビルド）
+
+[Rust](https://rustup.rs/) の新しい安定版を用意し、リポジトリのルートで実行します。
+
+```sh
+sudo apt install build-essential pkg-config libasound2-dev python3 file
+./scripts/install-linux.sh
+```
+
+KDE のアプリケーションメニューで **StreamClock** を選ぶか、`~/.local/bin/stream-clock` を実行します。
+スクリプトは `cargo build --release --locked` でフル版をビルドします。
+更新時はアプリを終了して `./scripts/install-linux.sh --update` を実行してください。
+差し替えたファイルには番号付きのバックアップを残し、設定ファイル
+`${XDG_DATA_HOME:-$HOME/.local/share}/stream-clock/app.ron` は保持します。
+
+- KDE では最前面表示と位置の復元のため、X11 または XWayland を使います。
+  `env -u DISPLAY ~/.local/bin/stream-clock` でネイティブ Wayland を選択できます。
+  この場合、位置と最前面表示は KWin が管理します。**Alt+F3** でウィンドウメニューを開けます。
+- PTP の受信には UDP 319・320 番へのバインド権限が必要です。同期できない場合は **Settings → PTP** を確認してください。
+  インストーラはシステムの権限を変更しません。
+- デバイス名の日本語表示には `fonts-noto-cjk` または `fonts-ipafont-gothic` を利用できます。
 
 ### ダウンロード（macOS / Windows）
 
@@ -125,7 +147,7 @@ cargo build --release
 ```
 
 - **Windows**: `target\release\stream-clock.exe`（MSVC・リリースはコンソール非表示）
-- **macOS**: `target/release/stream-clock`
+- **macOS / Linux**: `target/release/stream-clock`
 
 ### macOS ユニバーサル `.app`（両エディション）
 

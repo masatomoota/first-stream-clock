@@ -1,5 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[cfg(target_os = "linux")]
+mod linux;
 #[cfg(feature = "full-sources")]
 mod ltc;
 #[cfg(feature = "tc-out")]
@@ -104,6 +106,13 @@ fn load_system_cjk_font() -> Option<(String, Vec<u8>, u32)> {
     ];
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     let candidates: &[&str] = &[
+        // Noto CJK is commonly installed as an OpenType collection on Linux;
+        // egui's skrifa-based renderer supports CFF outlines and TTC faces.
+        "/usr/share/fonts/truetype/fonts-japanese-gothic.ttf",
+        "/usr/share/fonts/truetype/fonts-japanese-mincho.ttf",
+        "/usr/share/fonts/opentype/ipafont-gothic/ipag.ttf",
+        "/usr/share/fonts/opentype/ipafont-mincho/ipam.ttf",
+        "/usr/share/fonts/truetype/noto/NotoSansJP-Regular.ttf",
         "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
         "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
     ];
@@ -548,6 +557,8 @@ struct App {
 
     // Mouse-wheel travel not yet turned into a background-opacity step (see `wheel_notches`).
     wheel_notch_accum: f32,
+    #[cfg(target_os = "linux")]
+    native_wayland: bool,
 }
 
 impl App {
@@ -568,7 +579,7 @@ impl App {
         visuals.widgets.inactive.fg_stroke.color = Color32::from_gray(225);
         visuals.widgets.hovered.fg_stroke.color = Color32::WHITE;
         visuals.widgets.active.fg_stroke.color = Color32::WHITE;
-        visuals.window_stroke = egui::Stroke::new(1.0, Color32::from_gray(110));
+        visuals.window_stroke = egui::Stroke::new(1.0_f32, Color32::from_gray(110));
         cc.egui_ctx.set_visuals(visuals);
 
         // Register DSEG7 Classic Bold for the 7-segment font style, plus a
@@ -714,7 +725,32 @@ impl App {
             #[cfg(feature = "full-sources")]
             ptp_nic_selected,
             wheel_notch_accum: 0.0,
+            #[cfg(target_os = "linux")]
+            native_wayland: linux::is_wayland(cc),
         }
+    }
+
+    fn apply_window_level(&self, ctx: &egui::Context) {
+        use egui::viewport::WindowLevel;
+        let level = if self.settings.topmost {
+            WindowLevel::AlwaysOnTop
+        } else {
+            WindowLevel::Normal
+        };
+        ctx.send_viewport_cmd(egui::ViewportCommand::WindowLevel(level));
+    }
+
+    fn topmost_checkbox(&mut self, ui: &mut egui::Ui, label: &str) -> bool {
+        #[cfg(target_os = "linux")]
+        if self.native_wayland {
+            ui.label("Always on top: use the Wayland window menu");
+            return false;
+        }
+        let changed = ui.checkbox(&mut self.settings.topmost, label).changed();
+        if changed {
+            self.apply_window_level(ui.ctx());
+        }
+        changed
     }
 
     /// Refresh NIC list and default-route IP (call on settings open or Refresh click).
@@ -934,6 +970,13 @@ impl eframe::App for App {
     // eframe 0.34: `logic` is called before `ui` each frame; handle keyboard
     // input and schedule the next repaint here (no painting allowed).
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        // eframe maps its initially hidden window after the first paint. KWin
+        // ignores the X11 window level request made before the window is mapped.
+        #[cfg(target_os = "linux")]
+        if !self.native_wayland && ctx.cumulative_frame_nr() == 1 {
+            self.apply_window_level(ctx);
+        }
+
         // ── Minimize-on-close interception ──────────────────────────────────
         if ctx.input(|i| i.viewport().close_requested()) {
             if self.settings.minimize_on_close && !self.force_exit {
@@ -1356,7 +1399,7 @@ impl eframe::App for App {
                         painter.rect_stroke(
                             rect.shrink(1.0),
                             0.0,
-                            egui::Stroke::new(1.5, Color32::from_gray(110)),
+                            egui::Stroke::new(1.5_f32, Color32::from_gray(110)),
                             egui::StrokeKind::Middle,
                         );
                     }
@@ -1467,16 +1510,7 @@ impl eframe::App for App {
                     } else {
                         "Always on top [OFF]"
                     };
-                    if ui
-                        .checkbox(&mut self.settings.topmost, topmost_label)
-                        .clicked()
-                    {
-                        let level = if self.settings.topmost {
-                            egui::viewport::WindowLevel::AlwaysOnTop
-                        } else {
-                            egui::viewport::WindowLevel::Normal
-                        };
-                        ctx.send_viewport_cmd(egui::ViewportCommand::WindowLevel(level));
+                    if self.topmost_checkbox(ui, topmost_label) {
                         ui.close();
                     }
                     if ui.button("Settings...").clicked() {
@@ -1623,7 +1657,7 @@ impl eframe::App for App {
                 if pointer_in_window {
                     let p = ui.painter();
                     let dim_green = Color32::from_rgba_unmultiplied(0x1F, 0x7A, 0x3D, 180);
-                    let stroke = egui::Stroke::new(1.0, dim_green);
+                    let stroke = egui::Stroke::new(1.0_f32, dim_green);
                     let br = grip_rect.max;
                     for offset in [4.0_f32, 8.0, 12.0] {
                         p.line_segment(
@@ -1733,7 +1767,7 @@ impl eframe::App for App {
             // smallest window size. On taller windows the natural content height
             // (~334px) is under the cap and this has no effect.
             // Re-read every frame so it follows live window resizes.
-            let settings_max_h = (ctx.screen_rect().height() - 56.0).max(160.0);
+            let settings_max_h = (ctx.content_rect().height() - 56.0).max(160.0);
 
             egui::Window::new("Settings")
                 .open(&mut open)
@@ -2346,17 +2380,7 @@ impl eframe::App for App {
                     });
 
                     // Always on top checkbox
-                    let topmost_changed = ui
-                        .checkbox(&mut self.settings.topmost, "Always on top")
-                        .changed();
-                    if topmost_changed {
-                        let level = if self.settings.topmost {
-                            egui::viewport::WindowLevel::AlwaysOnTop
-                        } else {
-                            egui::viewport::WindowLevel::Normal
-                        };
-                        ctx.send_viewport_cmd(egui::ViewportCommand::WindowLevel(level));
-                    }
+                    self.topmost_checkbox(ui, "Always on top");
 
                     // Feature A: minimize-on-close checkbox
                     ui.checkbox(
@@ -2449,6 +2473,9 @@ fn windows_transparent_wgpu() -> eframe::egui_wgpu::WgpuConfiguration {
 }
 
 fn main() -> eframe::Result<()> {
+    #[cfg(target_os = "linux")]
+    let event_loop_builder = linux::event_loop_hook();
+
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_icon(
@@ -2462,6 +2489,8 @@ fn main() -> eframe::Result<()> {
             .with_always_on_top()
             .with_title("StreamClock"),
         persist_window: true,
+        #[cfg(target_os = "linux")]
+        event_loop_builder,
         #[cfg(windows)]
         wgpu_options: windows_transparent_wgpu(),
         ..Default::default()

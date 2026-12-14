@@ -3420,7 +3420,9 @@ dependencies = [
  "rosc",
  "serde",
  "socket2",
+ "winit",
  "winresource",
+ "x11rb",
 ]
 
 [[package]]

@@ -13,7 +13,7 @@ prompter.
 It can slave to external time sources (NTP / PTP / MTC / LTC). Because it locks to
 LTC/MTC, it doubles as a simple timecode reader.
 
-**Windows / macOS** supported.
+**Windows / macOS / Linux** supported (an installer script is provided for Kubuntu).
 
 Free and open source under the MIT license.
 
@@ -40,6 +40,28 @@ brew install stream-clock
 ```
 
 Launch with `stream-clock`. For LTC (audio input), grant microphone access to your terminal.
+
+### Kubuntu / Ubuntu-based Linux (build the full edition from source)
+
+Install a current stable [Rust toolchain](https://rustup.rs/). From the repository root, run
+
+```sh
+sudo apt install build-essential pkg-config libasound2-dev python3 file
+./scripts/install-linux.sh
+```
+
+Open **StreamClock** in the KDE application menu or run `~/.local/bin/stream-clock`.
+The installer builds the full edition with `cargo build --release --locked`. To update an
+existing installation, close StreamClock and run `./scripts/install-linux.sh --update`.
+Changed files get numbered backups. Settings stay in
+`${XDG_DATA_HOME:-$HOME/.local/share}/stream-clock/app.ron`.
+
+- On KDE, StreamClock uses X11 or XWayland for **Always on top** and window positioning.
+  To use native Wayland, run `env -u DISPLAY ~/.local/bin/stream-clock`. In this mode,
+  KWin controls placement and stacking. Use **Alt+F3** for its window menu.
+- PTP needs permission to bind UDP ports 319 and 320. Check **Settings → PTP** if
+  sync is unavailable. The installer makes no system permission changes.
+- For Japanese device names, install `fonts-noto-cjk` or `fonts-ipafont-gothic`.
 
 ### Download (macOS / Windows)
 
@@ -131,7 +153,7 @@ cargo build --release
 ```
 
 - **Windows**: `target\release\stream-clock.exe` (MSVC; release builds hide the console).
-- **macOS**: `target/release/stream-clock`.
+- **macOS / Linux**: `target/release/stream-clock`.
 
 ### macOS universal `.app` (both editions)
 

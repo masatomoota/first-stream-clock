@@ -187,7 +187,12 @@ fn bind_with_retry(port: u16, state: &Arc<Mutex<PtpState>>) -> UdpSocket {
                 return sock;
             }
             Err(e) => {
-                let msg = format!("port {port} busy: {e}");
+                let msg = match e.kind() {
+                    std::io::ErrorKind::PermissionDenied => {
+                        format!("permission denied binding UDP {port}")
+                    }
+                    _ => format!("cannot bind UDP {port}: {e}"),
+                };
                 state.lock().unwrap().error = Some(msg);
                 std::thread::sleep(Duration::from_secs(5));
             }
@@ -229,6 +234,8 @@ fn event_thread(
         let new_ip = bind_ip_atom.load(Ordering::Relaxed);
         if new_ip != current_bind_ip {
             current_bind_ip = new_ip;
+            // Release the port before retrying, or we block on our own socket.
+            drop(sock);
             sock = bind_with_retry(EVENT_PORT, &state);
             setup_socket(&sock, unpack_ip(current_bind_ip), &state);
         }
@@ -307,6 +314,8 @@ fn general_thread(
         let new_ip = bind_ip_atom.load(Ordering::Relaxed);
         if new_ip != current_bind_ip {
             current_bind_ip = new_ip;
+            // Release the port before retrying, or we block on our own socket.
+            drop(sock);
             sock = bind_with_retry(GENERAL_PORT, &state);
             setup_socket(&sock, unpack_ip(current_bind_ip), &state);
         }

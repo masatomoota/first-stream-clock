@@ -225,17 +225,12 @@ fn advertise_mdns(
 ) -> Result<ServiceDaemon, String> {
     let daemon = ServiceDaemon::new().map_err(|e| e.to_string())?;
 
-    #[cfg(target_os = "windows")]
-    let platform = "windows";
-    #[cfg(not(target_os = "windows"))]
-    let platform = "macos";
-
     // TXT record per spec §2.2
     let props = [
         ("txtvers", "1"),
         ("proto", "1"),
         ("name", instance_name),
-        ("platform", platform),
+        ("platform", std::env::consts::OS),
         ("id", device_id),
     ];
 
@@ -247,11 +242,16 @@ fn advertise_mdns(
         service_type,
         instance_name,
         &host,
-        "", // IP — let mdns-sd resolve from host
+        "",
         port,
         &props[..],
     )
     .map_err(|e| e.to_string())?;
+
+    // An empty address list alone does not cause mdns-sd to enumerate
+    // interfaces. On Linux advertise the addresses of this host.
+    #[cfg(target_os = "linux")]
+    let info = info.enable_addr_auto();
 
     daemon.register(info).map_err(|e| e.to_string())?;
     Ok(daemon)

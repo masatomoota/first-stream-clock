@@ -23,6 +23,11 @@ if-addrs = "0.13"
 # com.apple.security.network.client. See ntp::unbound_udp_v4.
 socket2 = "0.6"
 
+# Use eframe's existing winit backend to select XWayland for KDE overlays.
+[target.'cfg(target_os = "linux")'.dependencies]
+winit = { version = "0.30", default-features = false, features = ["x11", "rwh_06"] }
+x11rb = { version = "0.13", default-features = false, features = ["dl-libxcb"] }
+
 [profile.release]
 opt-level = 3
 lto = true
