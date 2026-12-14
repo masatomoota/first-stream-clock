@@ -1,8 +1,16 @@
 # StreamClock 引き継ぎ
 
-## 最新の開発再開情報（2026-11-27）
+## 最新の開発再開情報（2026-12-14）
 
-[詳細handoff](HANDOFF-2026-11-27.md)を最初に読むこと。Windows で背景が透明にならない問題の原因、修正、ピクセル実測の結果、インストール状態を収録。
+[Kubuntu 版の開発・検証・導入手順](HANDOFF-2026-12-14.md)を最初に読むこと。フル版をビルドし、KDE メニューと `~/.local/bin/stream-clock` に導入した。実装コミットは `f55e8a0`。
+
+- KDE Wayland では利用可能な XWayland を選び、最前面と位置の復元に対応。ネイティブ Wayland では KWin が重なり順を管理する。透過、ホイール、最前面切替、移動・リサイズ、設定保存を確認した。
+- 検証機では UDP 319・320 のバインド権限がなく PTP は利用不可。実機での OBS 取り込み、外部音声・MIDI 機器との相互接続、Windows と macOS の回帰試験は未実施。
+- 更新はアプリの終了後に `./scripts/install-linux.sh --update`。ユーザー設定を消さない。検証機の管理者権限なしでの再ビルド方法は詳細文書の第 2 節を参照。
+
+## 2026-11-27: Windows の透過とホイール
+
+[詳細handoff](HANDOFF-2026-11-27.md)。Windows で背景が透明にならない問題の原因、修正、ピクセル実測の結果、インストール状態を収録。
 
 - 主因は描画設定。wgpu の既定（Vulkan、または DX12 の HWND スワップチェーン）は不透明でしか合成されない。Windows では DX12 + DirectComposition（`DxgiFromVisual`）に固定して解決した（`src/main.rs` の `windows_transparent_wgpu()`）。
 - ホイールは 1 ノッチ = 5% に修正した（`wheel_notches()`）。以前は 1 ノッチで 50〜65% 動いていた。
